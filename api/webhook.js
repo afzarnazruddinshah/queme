@@ -4,9 +4,7 @@ import { registerUserToken, cancelUserToken } from '../lib/queue.js';
 import { handleAdminCommand } from '../lib/admin.js';
 import { sendWhatsAppText } from '../lib/whatsapp.js';
 import { parseMessageWithAI } from '../lib/gemini.js';
-import { checkAndRecordCancel, checkRateLimit } from '../lib/validators.js';
 import { handleInvalidInput } from '../lib/validators.js';
-
 
 // 1. Disable Next.js automatic body parser so we can verify the raw byte stream
 export const config = {
@@ -112,20 +110,14 @@ export default async function handler(req, res) {
         tenantId = 'neefa';
       }
 
-            // Case A: Interactive Button Reply clicked
+      // Case A: Interactive Button Reply clicked
       if (message.type === 'interactive') {
         const buttonId = message.interactive?.button_reply?.id;
 
         if (buttonId === 'btn_cancel') {
-          // Rule 2 check
-          const cancelCheck = await checkAndRecordCancel(from, tenantId);
-          if (!cancelCheck.allowed) {
-            await sendWhatsAppText(from, cancelCheck.message);
-          } else {
-            await cancelUserToken(from, tenantId);
-          }
+          await cancelUserToken(from, tenantId);
         }
-        // btn_status is removed, but we keep this block just in case legacy buttons are clicked
+        // btn_status is removed, kept only as fallback for legacy buttons
         else if (buttonId === 'btn_status') {
           await registerUserToken(from, '', tenantId);
         }
@@ -141,14 +133,9 @@ export default async function handler(req, res) {
         }
         // 2. Quick text cancellation
         else if (text.toLowerCase() === 'cancel') {
-          const cancelCheck = await checkAndRecordCancel(from, tenantId);
-          if (!cancelCheck.allowed) {
-            await sendWhatsAppText(from, cancelCheck.message);
-          } else {
-            await cancelUserToken(from, tenantId);
-          }
+          await cancelUserToken(from, tenantId);
         }
-                // 3. User Input routed through Gemini
+        // 3. User Input routed through Gemini
         else {
           const aiResult = await parseMessageWithAI(text);
 
@@ -164,9 +151,8 @@ export default async function handler(req, res) {
             }
           }
         }
-
       }
-
+    }
 
     return res.status(200).json({ status: 'ok' });
   }
